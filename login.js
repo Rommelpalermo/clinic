@@ -78,7 +78,7 @@ document.querySelectorAll(".auth-tab").forEach((tab) => {
 
 async function initializeAuthPage() {
   try {
-    const response = await fetch("api.php?action=auth-status");
+    const response = await fetch("api.php?action=auth-status", { cache: "no-store" });
     const status = await response.json();
     if (!response.ok) throw new Error(status.error || "Could not check clinic setup.");
     if (status.authenticated) {
@@ -139,7 +139,16 @@ authForm.addEventListener("submit", async (event) => {
       body: JSON.stringify(payload),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Authentication failed.");
+    if (!response.ok) {
+      if (authMode === "setup" && response.status === 409) {
+        setupRequired = false;
+        applyAuthMode("login");
+        authMessage.textContent = result.error || "An admin account already exists. Sign in instead.";
+        authSubmit.disabled = false;
+        return;
+      }
+      throw new Error(result.error || "Authentication failed.");
+    }
     window.location.replace("index.html");
   } catch (error) {
     authMessage.textContent = error.message;

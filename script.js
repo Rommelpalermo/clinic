@@ -48,7 +48,7 @@ function defaultFutureDateTimeLocal(daysAhead = 1, hour = 9) {
 async function apiRequest(payload) {
   const options = payload
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }
-    : {};
+    : { cache: "no-store" };
   const response = await fetch("api.php", options);
   const result = await response.json();
   if (response.status === 401) window.location.replace("login.html");
@@ -1873,7 +1873,7 @@ async function initializeClinic() {
   });
 
   try {
-    const response = await fetch("api.php?action=auth-status");
+    const response = await fetch("api.php?action=auth-status", { cache: "no-store" });
     if (!response.ok) throw new Error("Could not verify the user session.");
     const auth = await response.json();
     if (!auth.authenticated || !auth.user) {

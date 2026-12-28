@@ -12,6 +12,7 @@ session_set_cookie_params([
 session_start();
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
 
 function sendJson(mixed $payload, int $status = 200): never
 {
