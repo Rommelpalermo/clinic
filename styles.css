@@ -1089,3 +1089,485 @@ html.auth-pending body { visibility: hidden; }
 @media (max-width: 900px) {
   .analytics-charts-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Auth tabs */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  margin-bottom: 22px;
+}
+
+.auth-tab {
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: #fff;
+  color: var(--text-dark);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* Sidebar user card & badges */
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: #1c222d;
+}
+
+.sidebar-user-name {
+  color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-pill {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.25);
+  color: #93c5fd;
+  flex-shrink: 0;
+}
+
+.role-pill.role-staff { background: rgba(22, 163, 74, 0.22); color: #86efac; }
+.role-pill.role-patient { background: rgba(147, 51, 234, 0.25); color: #d8b4fe; }
+
+.nav-item[hidden] { display: none; }
+
+.nav-label { flex: 1; }
+
+.nav-badge {
+  background: #334155;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  min-width: 20px;
+  text-align: center;
+}
+
+.nav-badge-alert {
+  background: var(--red);
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  border-top: 1px solid #2a2f3a;
+  padding-top: 10px;
+}
+
+.sidebar-footer .logout {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 10px;
+}
+
+/* Top bar & Notification Bell Popover */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-date {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.notif-bell-wrap {
+  position: relative;
+}
+
+.notif-bell-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-dark);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notif-bell-btn:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.notif-bell-badge {
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.notif-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+  z-index: 80;
+  overflow: hidden;
+}
+
+.notif-popover-header,
+.notif-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #f9fafb;
+}
+
+.notif-popover-header {
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.notif-popover-footer {
+  border-top: 1px solid var(--border);
+  justify-content: center;
+}
+
+.notif-popover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notif-popover-item {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.notif-popover-item:last-child { border-bottom: none; }
+.notif-popover-item.unread { background: #eff6ff; }
+.notif-popover-item:hover { background: #f8fafc; }
+
+.notif-popover-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.notif-popover-item p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.notif-popover-time {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.text-link-btn {
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.text-link-btn:hover { text-decoration: underline; }
+
+/* Header & stat grid helpers */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.panel-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stats-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stats-grid-5 {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.icon-purple { background: #7c3aed; }
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+/* Badges for Appointments, Roles, Notifications */
+.badge-pending { background: #fef3c7; color: #b45309; }
+.badge-confirmed { background: #dbeafe; color: #1d4ed8; }
+.badge-cancelled { background: #f3f4f6; color: #6b7280; }
+.badge-active { background: #dcfce7; color: #15803d; }
+.badge-inactive { background: #fee2e2; color: #b91c1c; }
+
+.badge-type-followup { background: #ede9fe; color: #6d28d9; }
+.badge-type-checkup { background: #e0f2fe; color: #0369a1; }
+.badge-type-consultation { background: #fef3c7; color: #b45309; }
+.badge-type-clearance { background: #dcfce7; color: #15803d; }
+
+.badge-role-admin { background: #dbeafe; color: #1d4ed8; }
+.badge-role-staff { background: #dcfce7; color: #15803d; }
+.badge-role-patient { background: #ede9fe; color: #6d28d9; }
+
+.badge-overdue { background: #fee2e2; color: #b91c1c; }
+.badge-duesoon { background: #ffedd5; color: #c2410c; }
+
+.appt-schedule-cell {
+  display: grid;
+  gap: 3px;
+}
+
+.appt-schedule-date {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.appt-schedule-time {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.appt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.action-chip {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-dark);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-chip:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.action-chip-primary {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.action-chip-primary:hover { background: #dbeafe; }
+
+.action-chip-success {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.action-chip-success:hover { background: #dcfce7; }
+
+.action-chip-danger {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.action-chip-danger:hover { background: #fee2e2; }
+
+/* Followup & Visit inline actions */
+.followup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.visit-record-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.followup-hint-box {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Notifications full page */
+.filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-muted);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-pill.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notification-item:last-child { border-bottom: none; }
+.notification-item.unread { background: #f8fbff; }
+
+.notification-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.notification-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  flex-shrink: 0;
+}
+
+.notification-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-dark);
+}
+
+.notification-msg {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.notification-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .content { padding: 20px 16px; }
+  .stats-grid-3 { grid-template-columns: 1fr; }
+  .page-header { flex-direction: column; gap: 12px; }
+  .notification-item { flex-direction: column; }
+  .visit-record-list li { flex-direction: column; }
+  .visit-record-right { align-items: flex-start; }
+  .notif-bell-label { display: none; }
+}

@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-<!DOCTYPE html>
 <html lang="en" class="auth-pending">
 <head>
 <meta charset="UTF-8">
@@ -19,41 +18,153 @@
         <div class="brand-sub">Trimex Colleges Inc.</div>
       </div>
     </div>
+
+    <div class="sidebar-user">
+      <div class="sidebar-user-name" id="sidebarUserName">Signed in</div>
+      <span class="role-pill" id="sidebarUserRole">admin</span>
+    </div>
+
     <nav class="nav">
-      <a href="#" class="nav-item active" data-page="dashboard">
+      <a href="#" class="nav-item" data-page="patient-home" data-roles="patient" hidden>
+        <span class="nav-icon">🏠</span> My Portal
+      </a>
+      <a href="#" class="nav-item active" data-page="dashboard" data-roles="admin,staff">
         <span class="nav-icon">▦</span> Dashboard
       </a>
-      <a href="#" class="nav-item" data-page="patients">
+      <a href="#" class="nav-item" data-page="patients" data-roles="admin,staff">
         <span class="nav-icon">👥</span> Patients
       </a>
-      <a href="#" class="nav-item" data-page="visits">
+      <a href="#" class="nav-item" data-page="visits" data-roles="admin,staff">
         <span class="nav-icon">🩺</span> Visits
       </a>
-      <a href="#" class="nav-item" data-page="inventory">
+      <a href="#" class="nav-item" data-page="appointments" data-roles="admin,staff,patient">
+        <span class="nav-icon">📅</span>
+        <span class="nav-label" id="navAppointmentsLabel">Appointments</span>
+        <span class="nav-badge" id="navAppointmentBadge" hidden>0</span>
+      </a>
+      <a href="#" class="nav-item" data-page="notifications" data-roles="admin,staff,patient">
+        <span class="nav-icon">🔔</span>
+        <span class="nav-label">Notifications</span>
+        <span class="nav-badge nav-badge-alert" id="navNotifBadge" hidden>0</span>
+      </a>
+      <a href="#" class="nav-item" data-page="inventory" data-roles="admin,staff">
         <span class="nav-icon">📦</span> Inventory
       </a>
-      <a href="#" class="nav-item" data-page="analytics">
+      <a href="#" class="nav-item" data-page="analytics" data-roles="admin,staff">
         <span class="nav-icon">📊</span> Analytics
       </a>
+      <a href="#" class="nav-item" data-page="users" data-roles="admin">
+        <span class="nav-icon">🔐</span> Users
+      </a>
     </nav>
-    <a href="#" class="logout">⏻ Logout</a>
+
+    <div class="sidebar-footer">
+      <a href="#" class="account-password" id="openChangePassword">🔑 Change Password</a>
+      <a href="#" class="logout">⏻ Logout</a>
+    </div>
   </aside>
 
   <main class="content">
+    <div class="topbar">
+      <div class="topbar-date" id="topBarDate"></div>
+      <div class="topbar-actions">
+        <div class="notif-bell-wrap">
+          <button type="button" class="notif-bell-btn" id="notifBellBtn" aria-label="Notifications" aria-expanded="false">
+            <span>🔔</span>
+            <span class="notif-bell-label">Follow-up Alerts</span>
+            <span class="notif-bell-badge" id="notifBellBadge" hidden>0</span>
+          </button>
+          <div class="notif-popover" id="notifPopover" hidden>
+            <div class="notif-popover-header">
+              <strong>Follow-up &amp; Clinic Notifications</strong>
+              <button type="button" class="text-link-btn" id="popoverMarkAllRead">Mark all read</button>
+            </div>
+            <ul class="notif-popover-list" id="notifPopoverList"></ul>
+            <div class="notif-popover-footer">
+              <button type="button" class="text-link-btn" id="popoverViewAll">View all notifications →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Patient Portal Home -->
+    <div class="page" id="page-patient-home" hidden>
+      <header class="page-header">
+        <div>
+          <h1 id="patientWelcomeTitle">Student Health Portal</h1>
+          <p class="subtitle" id="patientProfileSubtitle">View your appointments, visit history, and follow-up check-up reminders.</p>
+        </div>
+        <button class="btn-primary" id="patientBookApptBtn">📅 Book Appointment</button>
+      </header>
+
+      <section class="stats-grid stats-grid-3">
+        <div class="stat-card">
+          <div class="stat-text">
+            <span class="stat-label">Upcoming Appointments</span>
+            <span class="stat-value" id="patientStatUpcoming">0</span>
+          </div>
+          <div class="stat-icon icon-blue">📅</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-text">
+            <span class="stat-label">Unread Follow-up Alerts</span>
+            <span class="stat-value" id="patientStatAlerts">0</span>
+          </div>
+          <div class="stat-icon icon-orange">🔔</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-text">
+            <span class="stat-label">Recorded Clinic Visits</span>
+            <span class="stat-value" id="patientStatVisits">0</span>
+          </div>
+          <div class="stat-icon icon-green">🩺</div>
+        </div>
+      </section>
+
+      <section class="panel followup-panel" style="margin-top:0; margin-bottom:20px;">
+        <div class="panel-header">
+          <h2>Follow-up Check-up Notifications</h2>
+          <a href="#" class="view-all" data-go-page="notifications">View all →</a>
+        </div>
+        <ul class="followup-list" id="patientFollowupAlertList"></ul>
+      </section>
+
+      <section class="panels-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>My Upcoming Appointments</h2>
+            <a href="#" class="view-all" data-go-page="appointments">Manage →</a>
+          </div>
+          <ul class="followup-list" id="patientUpcomingAppts"></ul>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>My Recent Visits</h2>
+          </div>
+          <ul class="visit-list" id="patientVisitHistory"></ul>
+        </div>
+      </section>
+    </div>
+
+    <!-- Admin & Staff Dashboard -->
     <div class="page" id="page-dashboard">
       <header class="page-header">
         <div>
           <h1>Dashboard</h1>
           <p class="subtitle">Overview of clinic operations at Trimex Colleges Inc.</p>
         </div>
-        <button class="btn-primary" id="newVisitBtn">🩺 New Visit</button>
+        <div class="header-actions">
+          <button class="btn-secondary" id="dashboardScheduleApptBtn">📅 Schedule Appointment</button>
+          <button class="btn-primary" id="newVisitBtn">🩺 New Visit</button>
+        </div>
       </header>
 
-      <section class="stats-grid">
+      <section class="stats-grid stats-grid-5">
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Total Patients</span>
-            <span class="stat-value" id="statPatients">6</span>
+            <span class="stat-value" id="statPatients">0</span>
           </div>
           <div class="stat-icon icon-blue">👥</div>
         </div>
@@ -66,15 +177,22 @@
         </div>
         <div class="stat-card">
           <div class="stat-text">
+            <span class="stat-label">Upcoming Appointments</span>
+            <span class="stat-value" id="statUpcomingAppts">0</span>
+          </div>
+          <div class="stat-icon icon-purple">📅</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-text">
             <span class="stat-label">Inventory Items</span>
-            <span class="stat-value" id="statInventory">10</span>
+            <span class="stat-value" id="statInventory">0</span>
           </div>
           <div class="stat-icon icon-orange">📦</div>
         </div>
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Low Stock Alerts</span>
-            <span class="stat-value" id="statLowStock">3</span>
+            <span class="stat-value" id="statLowStock">0</span>
           </div>
           <div class="stat-icon icon-red">⚠️</div>
         </div>
@@ -84,7 +202,7 @@
         <div class="panel panel-wide">
           <div class="panel-header">
             <h2>Recent Visits</h2>
-            <a href="#" class="view-all">View all →</a>
+            <a href="#" class="view-all" data-go-page="visits">View all →</a>
           </div>
           <ul class="visit-list" id="visitList"></ul>
         </div>
@@ -92,7 +210,7 @@
         <div class="panel">
           <div class="panel-header">
             <h2>Low Stock Alerts</h2>
-            <a href="#" class="view-all">Manage →</a>
+            <a href="#" class="view-all" data-go-page="inventory">Manage →</a>
           </div>
           <ul class="stock-list" id="stockList"></ul>
         </div>
@@ -100,18 +218,22 @@
 
       <section class="panel followup-panel">
         <div class="panel-header">
-          <h2>Follow-up email notifications</h2>
-          <span class="panel-count" id="followupCount">0 follow-ups</span>
+          <h2>Follow-up Check-up Reminders &amp; Notifications</h2>
+          <div class="panel-header-right">
+            <span class="panel-count" id="followupCount">0 follow-ups</span>
+            <a href="#" class="view-all" data-go-page="notifications">All alerts →</a>
+          </div>
         </div>
         <ul class="followup-list" id="followupList"></ul>
       </section>
     </div>
 
+    <!-- Patients -->
     <div class="page" id="page-patients" hidden>
       <header class="page-header">
         <div>
           <h1>Patients</h1>
-          <p class="subtitle" id="patientCount">6 registered patients</p>
+          <p class="subtitle" id="patientCount">0 registered patients</p>
         </div>
         <button class="btn-primary" id="registerBtn">👤+ Register Patient</button>
       </header>
@@ -141,11 +263,12 @@
       </div>
     </div>
 
+    <!-- Visits -->
     <div class="page" id="page-visits" hidden>
       <header class="page-header">
         <div>
           <h1>Medical Visits</h1>
-          <p class="subtitle" id="visitCount">8 total visits recorded</p>
+          <p class="subtitle" id="visitCount">0 total visits recorded</p>
         </div>
         <button class="btn-primary" id="newVisitBtn2">+ New Visit</button>
       </header>
@@ -168,11 +291,85 @@
       </div>
     </div>
 
+    <!-- Appointments -->
+    <div class="page" id="page-appointments" hidden>
+      <header class="page-header">
+        <div>
+          <h1 id="appointmentsPageTitle">Appointments</h1>
+          <p class="subtitle" id="appointmentCount">0 appointments scheduled</p>
+        </div>
+        <button class="btn-primary" id="newAppointmentBtn">+ Schedule Appointment</button>
+      </header>
+
+      <div class="search-bar visit-filter-bar">
+        <div class="search-input-wrap">
+          <span>🔍</span>
+          <input type="text" id="appointmentSearchInput" placeholder="Search by patient, reason, or staff...">
+        </div>
+        <select id="appointmentTypeFilter" class="severity-select">
+          <option value="all">All Types</option>
+          <option value="followup">Follow-up Check-up</option>
+          <option value="checkup">General Check-up</option>
+          <option value="consultation">Consultation</option>
+          <option value="clearance">Medical Clearance</option>
+        </select>
+        <select id="appointmentStatusFilter" class="severity-select">
+          <option value="all">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+
+      <div class="table-panel table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Schedule</th>
+              <th id="apptPatientColHeader">Patient</th>
+              <th>Type</th>
+              <th>Reason &amp; Staff</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="appointmentTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Notifications -->
+    <div class="page" id="page-notifications" hidden>
+      <header class="page-header">
+        <div>
+          <h1>Follow-up Check-up Notifications</h1>
+          <p class="subtitle" id="notificationsSubtitle">Automatic alerts for follow-up check-ups and appointment updates</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn-secondary" id="markAllNotificationsRead">✓ Mark all read</button>
+          <button class="btn-primary" id="openSendNoticeBtn" data-roles="admin,staff">+ Send Follow-up Notice</button>
+        </div>
+      </header>
+
+      <div class="filter-pills" id="notificationFilterPills">
+        <button type="button" class="filter-pill active" data-notif-filter="all">All</button>
+        <button type="button" class="filter-pill" data-notif-filter="unread">Unread</button>
+        <button type="button" class="filter-pill" data-notif-filter="followup">Follow-up Check-ups</button>
+        <button type="button" class="filter-pill" data-notif-filter="appointment_update">Appointment Updates</button>
+      </div>
+
+      <div class="table-panel">
+        <ul class="notification-list" id="notificationsPageList"></ul>
+      </div>
+    </div>
+
+    <!-- Inventory -->
     <div class="page" id="page-inventory" hidden>
       <header class="page-header">
         <div>
           <h1>Inventory</h1>
-          <p class="subtitle" id="inventoryCount">10 medical supplies tracked</p>
+          <p class="subtitle" id="inventoryCount">0 medical supplies tracked</p>
         </div>
         <button class="btn-primary" id="addItemBtn">+ Add Item</button>
       </header>
@@ -209,6 +406,7 @@
       </div>
     </div>
 
+    <!-- Analytics -->
     <div class="page" id="page-analytics" hidden>
       <header class="page-header">
         <div>
@@ -221,28 +419,28 @@
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Total Visits</span>
-            <span class="stat-value" id="analyticsTotalVisits">8</span>
+            <span class="stat-value" id="analyticsTotalVisits">0</span>
           </div>
           <div class="stat-icon icon-blue">📈</div>
         </div>
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Active Patients</span>
-            <span class="stat-value" id="analyticsActivePatients">6</span>
+            <span class="stat-value" id="analyticsActivePatients">0</span>
           </div>
           <div class="stat-icon icon-green">👥</div>
         </div>
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Inventory Value</span>
-            <span class="stat-value" id="analyticsInventoryValue">₱21,475</span>
+            <span class="stat-value" id="analyticsInventoryValue">₱0</span>
           </div>
           <div class="stat-icon icon-orange">📦</div>
         </div>
         <div class="stat-card">
           <div class="stat-text">
             <span class="stat-label">Low Stock Items</span>
-            <span class="stat-value" id="analyticsLowStock">3</span>
+            <span class="stat-value" id="analyticsLowStock">0</span>
           </div>
           <div class="stat-icon icon-red">📈</div>
         </div>
@@ -273,9 +471,56 @@
         </div>
       </section>
     </div>
+
+    <!-- Users Management (Admin Only) -->
+    <div class="page" id="page-users" hidden>
+      <header class="page-header">
+        <div>
+          <h1>User Accounts</h1>
+          <p class="subtitle" id="userCount">0 accounts registered</p>
+        </div>
+        <button class="btn-primary" id="addUserBtn">+ Add User</button>
+      </header>
+
+      <div class="search-bar visit-filter-bar">
+        <div class="search-input-wrap">
+          <span>🔍</span>
+          <input type="text" id="userSearchInput" placeholder="Search by username, name, email, or student ID...">
+        </div>
+        <select id="userRoleFilter" class="severity-select">
+          <option value="all">All Roles</option>
+          <option value="admin">Admin</option>
+          <option value="staff">Staff / Nurse</option>
+          <option value="patient">Student / Patient</option>
+        </select>
+        <select id="userStatusFilter" class="severity-select">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+
+      <div class="table-panel table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Full Name</th>
+              <th>Role</th>
+              <th>Linked Patient</th>
+              <th>Status</th>
+              <th>Last Login</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="userTableBody"></tbody>
+        </table>
+      </div>
+    </div>
   </main>
 </div>
 
+<!-- Register / Edit Patient Modal -->
 <div class="modal-overlay" id="registerModal">
   <div class="modal patient-modal" role="dialog" aria-modal="true" aria-labelledby="registerModalTitle">
     <div class="modal-header">
@@ -370,6 +615,7 @@
   </div>
 </div>
 
+<!-- Email Notification Modal -->
 <div class="modal-overlay" id="emailNotificationModal">
   <div class="modal email-modal" role="dialog" aria-modal="true" aria-labelledby="emailNotificationTitle">
     <div class="modal-header">
@@ -402,6 +648,156 @@
   </div>
 </div>
 
+<!-- Send In-App Follow-up Check-up Notification Modal -->
+<div class="modal-overlay" id="sendFollowupNotifModal">
+  <div class="modal email-modal" role="dialog" aria-modal="true" aria-labelledby="sendFollowupNotifTitle">
+    <div class="modal-header">
+      <h2 id="sendFollowupNotifTitle">Send In-App Follow-up Check-up Notice</h2>
+      <button type="button" class="modal-close" id="closeSendFollowupNotif" aria-label="Close">✕</button>
+    </div>
+    <form id="sendFollowupNotifForm">
+      <div class="form-row">
+        <label for="notifTargetPatient">Patient *</label>
+        <select id="notifTargetPatient" required>
+          <option value="">Select patient</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="notifTitleInput">Notification Title *</label>
+        <input type="text" id="notifTitleInput" maxlength="180" required value="Follow-up check-up reminder">
+      </div>
+      <div class="form-row">
+        <label for="notifDueDateInput">Recommended Check-up Date &amp; Time (optional)</label>
+        <input type="datetime-local" id="notifDueDateInput">
+      </div>
+      <div class="form-row">
+        <label for="notifMessageInput">Message *</label>
+        <textarea id="notifMessageInput" rows="4" maxlength="2000" required placeholder="Please visit Trimex Colleges Clinic for your follow-up check-up..."></textarea>
+      </div>
+      <p class="email-feedback" id="sendFollowupNotifFeedback" role="status" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelSendFollowupNotif">Cancel</button>
+        <button type="submit" class="btn-primary" id="submitSendFollowupNotif">Send Notice</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Schedule / Reschedule Appointment Modal -->
+<div class="modal-overlay" id="appointmentModal">
+  <div class="modal inventory-modal" role="dialog" aria-modal="true" aria-labelledby="appointmentModalTitle">
+    <div class="modal-header">
+      <h2 id="appointmentModalTitle">Schedule Appointment</h2>
+      <button type="button" class="modal-close" id="closeAppointmentModal" aria-label="Close">✕</button>
+    </div>
+    <form id="appointmentForm">
+      <div class="inventory-form-grid">
+        <div class="form-row full-width" id="apptPatientRow">
+          <label for="apptPatient">Patient *</label>
+          <select id="apptPatient" required>
+            <option value="">Select patient</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="apptType">Appointment Type *</label>
+          <select id="apptType" required>
+            <option value="followup">Follow-up Check-up</option>
+            <option value="checkup">General Check-up</option>
+            <option value="consultation">Consultation</option>
+            <option value="clearance">Medical Clearance</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="apptDateTime">Date &amp; Time *</label>
+          <input type="datetime-local" id="apptDateTime" required>
+        </div>
+        <div class="form-row" id="apptStaffRow">
+          <label for="apptStaff">Attending Staff</label>
+          <input type="text" id="apptStaff" placeholder="e.g. Nurse Elena Cruz">
+        </div>
+        <div class="form-row" id="apptStatusRow">
+          <label for="apptStatus">Status</label>
+          <select id="apptStatus">
+            <option value="confirmed">Confirmed</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-row full-width">
+          <label for="apptReason">Reason for Appointment *</label>
+          <input type="text" id="apptReason" required placeholder="e.g. Follow-up blood pressure check-up">
+        </div>
+        <div class="form-row full-width">
+          <label for="apptNotes">Notes / Instructions</label>
+          <textarea id="apptNotes" rows="3" placeholder="Any preparation instructions or clinic notes..."></textarea>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelAppointmentModal">Cancel</button>
+        <button type="submit" class="btn-primary" id="saveAppointmentBtn">Save Appointment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add / Edit User Modal -->
+<div class="modal-overlay" id="userModal">
+  <div class="modal inventory-modal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <div class="modal-header">
+      <h2 id="userModalTitle">Add User Account</h2>
+      <button type="button" class="modal-close" id="closeUserModal" aria-label="Close">✕</button>
+    </div>
+    <form id="userForm">
+      <div class="inventory-form-grid">
+        <div class="form-row">
+          <label for="uUsername">Username *</label>
+          <input type="text" id="uUsername" required minlength="3" maxlength="80" placeholder="e.g. nurse.elena">
+        </div>
+        <div class="form-row">
+          <label for="uFullName">Full Name *</label>
+          <input type="text" id="uFullName" required maxlength="160" placeholder="e.g. Elena Cruz">
+        </div>
+        <div class="form-row">
+          <label for="uRole">Role *</label>
+          <select id="uRole" required>
+            <option value="staff">Clinic Staff / Nurse</option>
+            <option value="patient">Student / Patient</option>
+            <option value="admin">Administrator</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="uStatus">Account Status</label>
+          <select id="uStatus">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+        <div class="form-row full-width" id="uPatientRow" hidden>
+          <label for="uPatientId">Linked Student / Patient Record *</label>
+          <select id="uPatientId">
+            <option value="">Select registered patient</option>
+          </select>
+        </div>
+        <div class="form-row full-width">
+          <label for="uEmail">Email</label>
+          <input type="email" id="uEmail" maxlength="160" placeholder="user@trimex.edu.ph">
+        </div>
+        <div class="form-row full-width">
+          <label for="uPassword" id="uPasswordLabel">Password *</label>
+          <input type="password" id="uPassword" maxlength="72" autocomplete="new-password" placeholder="Min. 8 characters (12 for Admin)">
+        </div>
+      </div>
+      <p class="email-feedback" id="userModalFeedback" role="status" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelUserModal">Cancel</button>
+        <button type="submit" class="btn-primary" id="saveUserBtn">Create User</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add / Edit Inventory Modal -->
 <div class="modal-overlay" id="addItemModal">
   <div class="modal inventory-modal" role="dialog" aria-modal="true" aria-labelledby="addItemTitle">
     <div class="modal-header">
@@ -471,6 +867,7 @@
   </div>
 </div>
 
+<!-- Record New Visit Modal -->
 <div class="modal-overlay" id="newVisitModal">
   <div class="modal visit-modal" role="dialog" aria-modal="true" aria-labelledby="newVisitTitle">
     <div class="modal-header">
@@ -554,6 +951,13 @@
             <option value="followup">Follow-up Needed</option>
           </select>
         </div>
+        <div class="form-row" id="visitFollowupDateRow" hidden>
+          <label for="visitFollowupDate">Follow-up Check-up Date (optional)</label>
+          <input type="datetime-local" id="visitFollowupDate">
+        </div>
+        <div class="form-row full-width followup-hint-box" id="visitFollowupHint" hidden>
+          Setting a follow-up date automatically creates a confirmed follow-up check-up appointment and sends an in-app notification to the patient. Leave blank to create a "Follow-up Needed" alert instead.
+        </div>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn-secondary" id="cancelNewVisit">Cancel</button>
@@ -563,6 +967,35 @@
   </div>
 </div>
 
-<script src="script.js?v=medication-stock"></script>
+<!-- Change Password Modal -->
+<div class="modal-overlay" id="changePasswordModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
+    <div class="modal-header">
+      <h2 id="changePasswordTitle">Change Password</h2>
+      <button type="button" class="modal-close" id="closeChangePassword" aria-label="Close">✕</button>
+    </div>
+    <form id="changePasswordForm">
+      <div class="form-row">
+        <label for="currentAdminPassword">Current Password *</label>
+        <input type="password" id="currentAdminPassword" required autocomplete="current-password">
+      </div>
+      <div class="form-row">
+        <label for="newAdminPassword">New Password *</label>
+        <input type="password" id="newAdminPassword" required maxlength="72" autocomplete="new-password">
+      </div>
+      <div class="form-row">
+        <label for="confirmAdminPassword">Confirm New Password *</label>
+        <input type="password" id="confirmAdminPassword" required maxlength="72" autocomplete="new-password">
+      </div>
+      <p class="email-feedback" id="changePasswordFeedback" role="status" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelChangePassword">Cancel</button>
+        <button type="submit" class="btn-primary" id="saveAdminPassword">Update password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="script.js?v=users-appointments-notifs"></script>
 </body>
 </html>

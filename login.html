@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Sign In | Smart Clinic</title>
+  <title>Sign In | Smart Clinic</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="auth-page">
@@ -18,22 +18,39 @@
       </div>
     </div>
 
-    <h1 id="authTitle">Admin sign in</h1>
-    <p class="auth-description" id="authDescription">Sign in to access the clinic dashboard.</p>
+    <div class="auth-tabs" id="authTabs" hidden>
+      <button type="button" class="auth-tab active" data-auth-mode="login">Sign in</button>
+      <button type="button" class="auth-tab" data-auth-mode="register">Student / Patient sign up</button>
+    </div>
+
+    <h1 id="authTitle">Sign in</h1>
+    <p class="auth-description" id="authDescription">Sign in with your clinic staff or student account.</p>
     <p class="auth-message" id="authMessage" role="alert" aria-live="polite"></p>
 
     <form id="authForm">
+      <div class="form-row" id="setupNameRow" hidden>
+        <label for="authFullName">Full name</label>
+        <input id="authFullName" name="fullName" type="text" maxlength="160" placeholder="e.g. Clinic Administrator">
+      </div>
+      <div class="form-row" id="studentIdRow" hidden>
+        <label for="authStudentId">Student ID *</label>
+        <input id="authStudentId" name="patientId" type="text" maxlength="32" placeholder="e.g. TCI-2024-0001">
+      </div>
       <div class="form-row">
-        <label for="authUsername">Admin username</label>
+        <label for="authUsername" id="authUsernameLabel">Username</label>
         <input id="authUsername" name="username" type="text" required minlength="3" maxlength="80" autocomplete="username">
       </div>
       <div class="form-row">
         <label for="authPassword">Password</label>
         <input id="authPassword" name="password" type="password" required maxlength="72" autocomplete="current-password">
       </div>
+      <div class="form-row" id="confirmPasswordRow" hidden>
+        <label for="authPasswordConfirm">Confirm password</label>
+        <input id="authPasswordConfirm" name="passwordConfirm" type="password" maxlength="72" autocomplete="new-password">
+      </div>
       <button class="btn-primary" id="authSubmit" type="submit">Sign in</button>
     </form>
   </main>
-  <script src="login.js?v=admin-auth-password"></script>
+  <script src="login.js?v=users-appointments-notifs"></script>
 </body>
 </html>
