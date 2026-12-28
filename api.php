@@ -619,8 +619,29 @@ try {
 
             $setupError = null;
             $newUserId = 0;
+            $existingLogin = null;
             if ((int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() > 0) {
-                $setupError = 'An admin account already exists. Sign in instead.';
+                $existingStmt = $pdo->prepare(
+                    'SELECT id, username, full_name, email, password_hash, role, patient_id, status
+                     FROM users WHERE username = :username LIMIT 1'
+                );
+                $existingStmt->execute(['username' => $username]);
+                $existingAccount = $existingStmt->fetch();
+                if ($existingAccount && $existingAccount['status'] === 'active'
+                    && password_verify($password, $existingAccount['password_hash'])) {
+                    $pdo->prepare('UPDATE users SET last_login = NOW() WHERE id = :id')
+                        ->execute(['id' => (int)$existingAccount['id']]);
+                    $existingLogin = [
+                        'id' => (int)$existingAccount['id'],
+                        'username' => $existingAccount['username'],
+                        'fullName' => $existingAccount['full_name'] !== '' ? $existingAccount['full_name'] : $existingAccount['username'],
+                        'email' => $existingAccount['email'],
+                        'role' => $existingAccount['role'],
+                        'patientId' => $existingAccount['patient_id'],
+                    ];
+                } else {
+                    $setupError = 'An admin account already exists. Refresh the page and sign in instead.';
+                }
             } else {
                 $statement = $pdo->prepare(
                     "INSERT INTO users (username, full_name, email, password_hash, role, status, last_login)
@@ -635,6 +656,17 @@ try {
                 $newUserId = (int)$pdo->lastInsertId();
             }
             $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+
+            if ($existingLogin !== null) {
+                session_regenerate_id(true);
+                $_SESSION['user'] = $existingLogin;
+                if ($existingLogin['role'] === 'admin') {
+                    $_SESSION['admin'] = ['username' => $existingLogin['username']];
+                } else {
+                    unset($_SESSION['admin']);
+                }
+                sendJson(['authenticated' => true, 'username' => $existingLogin['username'], 'user' => $existingLogin]);
+            }
 
             if ($setupError !== null) {
                 sendJson(['error' => $setupError], 409);
