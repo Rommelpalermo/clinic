@@ -161,6 +161,13 @@ CREATE TABLE IF NOT EXISTS notifications (
     ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS sessions (
+  id VARCHAR(128) NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL,
+  last_activity INT UNSIGNED NOT NULL,
+  INDEX idx_sessions_last_activity (last_activity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT IGNORE INTO patients (id, name, email, course, year_level, blood_type) VALUES
   ('20-0190', 'Gladezel Aubrey Anulat', 'gladezel.anulat@trimex.edu.ph', 'Btte-FSM', '1st Year', 'Unknown'),
   ('TCI-2024-0003', 'Angela Reyes', 'angela.reyes@trimex.edu.ph', 'BS Computer Science', '1st Year', 'B+'),

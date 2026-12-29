@@ -1,18 +1,276 @@
 <?php
 declare(strict_types=1);
 
-$isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $isHttps,
-    'httponly' => true,
-    'samesite' => 'Strict',
-]);
-session_start();
+$forwardedProto = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || $forwardedProto === 'https';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+
+function isPg(PDO $pdo): bool
+{
+    return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+}
+
+function insertAndGetId(PDO $pdo, string $sql, array $params): int
+{
+    if (isPg($pdo)) {
+        $stmt = $pdo->prepare($sql . ' RETURNING id');
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int)$pdo->lastInsertId();
+}
+
+final class ClinicPdoSessionHandler implements SessionHandlerInterface
+{
+    public function __construct(private PDO $pdo) {}
+
+    public function open(string $path, string $name): bool
+    {
+        return true;
+    }
+
+    public function close(): bool
+    {
+        return true;
+    }
+
+    public function read(string $id): string|false
+    {
+        $stmt = $this->pdo->prepare('SELECT payload FROM sessions WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch();
+        return $row ? (string)$row['payload'] : '';
+    }
+
+    public function write(string $id, string $data): bool
+    {
+        $now = time();
+        if (isPg($this->pdo)) {
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO sessions (id, payload, last_activity)
+                 VALUES (:id, :payload, :last_activity)
+                 ON CONFLICT (id) DO UPDATE
+                 SET payload = EXCLUDED.payload, last_activity = EXCLUDED.last_activity'
+            );
+        } else {
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO sessions (id, payload, last_activity)
+                 VALUES (:id, :payload, :last_activity)
+                 ON DUPLICATE KEY UPDATE
+                 payload = VALUES(payload), last_activity = VALUES(last_activity)'
+            );
+        }
+        return $stmt->execute([
+            'id' => $id,
+            'payload' => $data,
+            'last_activity' => $now,
+        ]);
+    }
+
+    public function destroy(string $id): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM sessions WHERE id = :id');
+        return $stmt->execute(['id' => $id]);
+    }
+
+    public function gc(int $max_lifetime): int|false
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM sessions WHERE last_activity < :cutoff');
+        $stmt->execute(['cutoff' => time() - $max_lifetime]);
+        return $stmt->rowCount();
+    }
+}
+
+function ensureDatabaseReady(PDO $pdo): void
+{
+    if (!isPg($pdo)) {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS sessions (
+               id VARCHAR(128) NOT NULL PRIMARY KEY,
+               payload TEXT NOT NULL,
+               last_activity INT UNSIGNED NOT NULL,
+               INDEX idx_sessions_last_activity (last_activity)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+        return;
+    }
+
+    // PostgreSQL (Neon / Supabase): auto-initialize schema once if empty
+    $exists = (bool)$pdo->query(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users')"
+    )->fetchColumn();
+
+    if (!$exists) {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS patients (
+              id VARCHAR(32) PRIMARY KEY,
+              name VARCHAR(160) NOT NULL,
+              first_name VARCHAR(80) NOT NULL DEFAULT '',
+              last_name VARCHAR(80) NOT NULL DEFAULT '',
+              date_of_birth DATE NULL,
+              gender VARCHAR(30) NOT NULL DEFAULT '',
+              contact_number VARCHAR(30) NOT NULL DEFAULT '',
+              email VARCHAR(160) NOT NULL DEFAULT '',
+              course VARCHAR(120) NOT NULL,
+              year_level VARCHAR(30) NOT NULL,
+              blood_type VARCHAR(8) NOT NULL DEFAULT 'Unknown',
+              emergency_contact VARCHAR(160) NOT NULL DEFAULT '',
+              emergency_contact_number VARCHAR(30) NOT NULL DEFAULT '',
+              allergies TEXT NOT NULL DEFAULT '',
+              existing_conditions TEXT NOT NULL DEFAULT '',
+              status VARCHAR(20) NOT NULL DEFAULT 'active',
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS users (
+              id SERIAL PRIMARY KEY,
+              username VARCHAR(80) NOT NULL UNIQUE,
+              full_name VARCHAR(160) NOT NULL DEFAULT '',
+              email VARCHAR(160) NOT NULL DEFAULT '',
+              password_hash VARCHAR(255) NOT NULL,
+              role VARCHAR(20) NOT NULL DEFAULT 'staff',
+              patient_id VARCHAR(32) NULL UNIQUE REFERENCES patients(id) ON UPDATE CASCADE ON DELETE SET NULL,
+              status VARCHAR(20) NOT NULL DEFAULT 'active',
+              last_login TIMESTAMP NULL,
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS inventory (
+              id SERIAL PRIMARY KEY,
+              name VARCHAR(160) NOT NULL,
+              supplier VARCHAR(160) NOT NULL DEFAULT '',
+              category VARCHAR(40) NOT NULL,
+              quantity INTEGER NOT NULL DEFAULT 0,
+              unit VARCHAR(40) NOT NULL DEFAULT 'pieces',
+              minimum_stock INTEGER NOT NULL DEFAULT 0,
+              unit_cost NUMERIC(12,2) NOT NULL DEFAULT 0,
+              expiry_date DATE NULL,
+              location VARCHAR(120) NOT NULL DEFAULT '',
+              description TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS visits (
+              id BIGSERIAL PRIMARY KEY,
+              seed_key VARCHAR(32) NULL UNIQUE,
+              patient_id VARCHAR(32) NOT NULL REFERENCES patients(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+              complaint TEXT NOT NULL,
+              severity VARCHAR(20) NOT NULL DEFAULT 'mild',
+              visit_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              diagnosis TEXT NOT NULL DEFAULT '',
+              status VARCHAR(20) NOT NULL DEFAULT 'inprogress',
+              attending_staff VARCHAR(160) NOT NULL DEFAULT '',
+              temperature NUMERIC(4,1) NULL,
+              blood_pressure VARCHAR(20) NOT NULL DEFAULT '',
+              pulse SMALLINT NULL,
+              respiratory_rate SMALLINT NULL,
+              weight NUMERIC(5,1) NULL,
+              treatment TEXT NOT NULL DEFAULT '',
+              medications TEXT NOT NULL DEFAULT '',
+              notes TEXT NOT NULL DEFAULT '',
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS appointments (
+              id BIGSERIAL PRIMARY KEY,
+              seed_key VARCHAR(40) NULL UNIQUE,
+              patient_id VARCHAR(32) NOT NULL REFERENCES patients(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+              visit_id BIGINT NULL REFERENCES visits(id) ON UPDATE CASCADE ON DELETE SET NULL,
+              appointment_type VARCHAR(30) NOT NULL DEFAULT 'checkup',
+              appointment_date TIMESTAMP NOT NULL,
+              reason TEXT NOT NULL,
+              attending_staff VARCHAR(160) NOT NULL DEFAULT '',
+              status VARCHAR(20) NOT NULL DEFAULT 'pending',
+              notes TEXT NOT NULL DEFAULT '',
+              created_by INTEGER NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+              id BIGSERIAL PRIMARY KEY,
+              dedupe_key VARCHAR(120) NULL UNIQUE,
+              recipient_role VARCHAR(20) NOT NULL DEFAULT 'all_staff',
+              recipient_user_id INTEGER NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
+              patient_id VARCHAR(32) NULL REFERENCES patients(id) ON UPDATE CASCADE ON DELETE CASCADE,
+              visit_id BIGINT NULL REFERENCES visits(id) ON UPDATE CASCADE ON DELETE CASCADE,
+              appointment_id BIGINT NULL REFERENCES appointments(id) ON UPDATE CASCADE ON DELETE CASCADE,
+              category VARCHAR(30) NOT NULL DEFAULT 'followup_needed',
+              title VARCHAR(180) NOT NULL,
+              message TEXT NOT NULL,
+              due_date TIMESTAMP NULL,
+              is_read SMALLINT NOT NULL DEFAULT 0,
+              read_at TIMESTAMP NULL,
+              created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+              id VARCHAR(128) PRIMARY KEY,
+              payload TEXT NOT NULL,
+              last_activity INTEGER NOT NULL
+            );
+
+            INSERT INTO patients (id, name, first_name, last_name, email, course, year_level, blood_type) VALUES
+              ('20-0190', 'Gladezel Aubrey Anulat', 'Gladezel Aubrey', 'Anulat', 'gladezel.anulat@trimex.edu.ph', 'Btte-FSM', '1st Year', 'Unknown'),
+              ('TCI-2024-0003', 'Angela Reyes', 'Angela', 'Reyes', 'angela.reyes@trimex.edu.ph', 'BS Computer Science', '1st Year', 'B+'),
+              ('TCI-2023-0015', 'Carlos Garcia', 'Carlos', 'Garcia', 'carlos.garcia@trimex.edu.ph', 'BS Accountancy', '4th Year', 'AB+'),
+              ('TCI-2023-0020', 'Patricia Mendoza', 'Patricia', 'Mendoza', 'patricia.mendoza@trimex.edu.ph', 'BS Nursing', '3rd Year', 'O-'),
+              ('TCI-2024-0002', 'Juan Dela Cruz', 'Juan Dela', 'Cruz', 'juan.delacruz@trimex.edu.ph', 'BS Business Administration', '3rd Year', 'A+'),
+              ('TCI-2024-0001', 'Maria Santos', 'Maria', 'Santos', 'maria.santos@trimex.edu.ph', 'BS Information Technology', '2nd Year', 'O+')
+            ON CONFLICT (id) DO NOTHING;
+
+            INSERT INTO inventory (name, supplier, category, quantity, unit, minimum_stock, unit_cost, expiry_date)
+            SELECT * FROM (VALUES
+              ('Isopropyl Alcohol 70%', 'Metro Drug Inc.', 'Consumable', 3, 'bottles', 5, 220.00, DATE '2027-04-01'),
+              ('Digital Thermometer', 'TechMed Corp.', 'Equipment', 5, 'pieces', 0, 1097.00, NULL::DATE),
+              ('Face Masks (Surgical)', 'SafeGuard Med', 'Ppe', 45, 'boxes', 0, 80.00, DATE '2027-08-01'),
+              ('Oral Rehydration Salts', 'Metro Drug Inc.', 'Medication', 60, 'packs', 0, 12.00, DATE '2026-12-01'),
+              ('Gauze Rolls', 'MedSupply PH', 'First Aid', 30, 'rolls', 0, 45.00, DATE '2027-12-01'),
+              ('Disposable Gloves (Medium)', 'SafeGuard Med', 'Ppe', 8, 'boxes', 10, 350.00, DATE '2027-09-01'),
+              ('Adhesive Bandages', 'MedSupply PH', 'First Aid', 15, 'boxes', 20, 80.00, DATE '2028-01-01'),
+              ('Blood Pressure Monitor', 'TechMed Corp.', 'Equipment', 3, 'pieces', 0, 1600.00, NULL::DATE),
+              ('Paracetamol 500mg', 'Metro Drug Inc.', 'Medication', 250, 'pieces', 0, 2.00, DATE '2027-06-15'),
+              ('Ibuprofen 200mg', 'Metro Drug Inc.', 'Medication', 120, 'pieces', 0, 3.00, DATE '2027-03-20')
+            ) AS seed(name, supplier, category, quantity, unit, minimum_stock, unit_cost, expiry_date)
+            WHERE NOT EXISTS (SELECT 1 FROM inventory existing WHERE existing.name = seed.name);
+
+            INSERT INTO visits (seed_key, patient_id, complaint, severity, visit_date, diagnosis, status) VALUES
+              ('seed-visit-1', 'TCI-2024-0001', 'head acne', 'mild', '2026-05-04 09:00:00', 'tension and stress', 'followup'),
+              ('seed-visit-2', 'TCI-2024-0001', 'Headache and dizziness', 'mild', '2026-05-04 09:30:00', 'Tension headache', 'completed'),
+              ('seed-visit-3', 'TCI-2024-0002', 'Fever and body malaise', 'moderate', '2026-05-04 10:00:00', 'Viral infection', 'completed'),
+              ('seed-visit-4', 'TCI-2023-0020', 'Minor cut on hand', 'mild', '2026-05-04 10:30:00', 'Superficial laceration', 'completed'),
+              ('seed-visit-5', 'TCI-2024-0001', 'Asthma attack during PE class', 'severe', '2026-05-04 11:00:00', 'Acute asthma exacerbation', 'completed'),
+              ('seed-visit-6', 'TCI-2023-0015', 'High blood pressure episode', 'severe', '2026-05-04 11:30:00', 'Hypertension exacerbation', 'followup'),
+              ('seed-visit-7', 'TCI-2024-0003', 'Cough and cold symptoms', 'mild', '2026-05-04 12:00:00', 'Upper respiratory tract infection', 'completed'),
+              ('seed-visit-8', '20-0190', 'Sprained ankle', 'moderate', '2026-05-04 12:30:00', 'Ankle sprain', 'completed')
+            ON CONFLICT (seed_key) DO NOTHING;
+
+            INSERT INTO appointments (seed_key, patient_id, visit_id, appointment_type, appointment_date, reason, attending_staff, status, notes)
+            SELECT 'seed-appt-1', 'TCI-2023-0015', (SELECT id FROM visits WHERE seed_key = 'seed-visit-6' LIMIT 1), 'followup',
+                   DATE_TRUNC('day', NOW()) + INTERVAL '1 day 10 hours', 'Blood pressure follow-up check-up', 'Nurse Elena Cruz', 'confirmed', 'Re-check BP and review rest/hydration compliance.'
+            UNION ALL
+            SELECT 'seed-appt-2', 'TCI-2024-0002', NULL, 'checkup',
+                   DATE_TRUNC('day', NOW()) + INTERVAL '2 days 14 hours', 'General wellness check-up', 'Dr. Ramon Santos', 'pending', 'Requested by student.'
+            UNION ALL
+            SELECT 'seed-appt-3', 'TCI-2024-0003', NULL, 'clearance',
+                   DATE_TRUNC('day', NOW()) + INTERVAL '4 days 9 hours', 'PE & Sports medical clearance', 'Nurse Elena Cruz', 'confirmed', 'Bring previous lab results if available.'
+            ON CONFLICT (seed_key) DO NOTHING;
+        ");
+    } else {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS sessions (
+               id VARCHAR(128) PRIMARY KEY,
+               payload TEXT NOT NULL,
+               last_activity INTEGER NOT NULL
+             )'
+        );
+    }
+}
 
 function sendJson(mixed $payload, int $status = 200): never
 {
@@ -152,17 +410,26 @@ function createNotification(PDO $pdo, array $data): void
         $recipientUserId = findPatientUserId($pdo, $patientId);
     }
 
-    $sql = !empty($data['dedupe_key'])
-        ? 'INSERT IGNORE INTO notifications
-           (dedupe_key, recipient_role, recipient_user_id, patient_id, visit_id, appointment_id,
-            category, title, message, due_date)
-           VALUES (:dedupe_key, :recipient_role, :recipient_user_id, :patient_id, :visit_id,
-                   :appointment_id, :category, :title, :message, :due_date)'
-        : 'INSERT INTO notifications
-           (dedupe_key, recipient_role, recipient_user_id, patient_id, visit_id, appointment_id,
-            category, title, message, due_date)
-           VALUES (:dedupe_key, :recipient_role, :recipient_user_id, :patient_id, :visit_id,
-                   :appointment_id, :category, :title, :message, :due_date)';
+    if (!empty($data['dedupe_key'])) {
+        $sql = isPg($pdo)
+            ? 'INSERT INTO notifications
+               (dedupe_key, recipient_role, recipient_user_id, patient_id, visit_id, appointment_id,
+                category, title, message, due_date)
+               VALUES (:dedupe_key, :recipient_role, :recipient_user_id, :patient_id, :visit_id,
+                       :appointment_id, :category, :title, :message, :due_date)
+               ON CONFLICT (dedupe_key) DO NOTHING'
+            : 'INSERT IGNORE INTO notifications
+               (dedupe_key, recipient_role, recipient_user_id, patient_id, visit_id, appointment_id,
+                category, title, message, due_date)
+               VALUES (:dedupe_key, :recipient_role, :recipient_user_id, :patient_id, :visit_id,
+                       :appointment_id, :category, :title, :message, :due_date)';
+    } else {
+        $sql = 'INSERT INTO notifications
+                (dedupe_key, recipient_role, recipient_user_id, patient_id, visit_id, appointment_id,
+                 category, title, message, due_date)
+                VALUES (:dedupe_key, :recipient_role, :recipient_user_id, :patient_id, :visit_id,
+                        :appointment_id, :category, :title, :message, :due_date)';
+    }
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
@@ -224,6 +491,7 @@ function syncFollowupNotifications(PDO $pdo): void
     }
 
     // 2. Scheduled follow-up check-up appointments that are overdue or due within 3 days
+    $windowExpr = isPg($pdo) ? "NOW() + INTERVAL '3 days'" : 'DATE_ADD(NOW(), INTERVAL 3 DAY)';
     $dueFollowups = $pdo->query(
         "SELECT a.id, a.patient_id, p.name AS patient_name, a.visit_id, a.appointment_date,
                 a.reason, a.status, a.attending_staff
@@ -231,7 +499,7 @@ function syncFollowupNotifications(PDO $pdo): void
          JOIN patients p ON p.id = a.patient_id
          WHERE a.appointment_type = 'followup'
            AND a.status IN ('pending', 'confirmed')
-           AND a.appointment_date <= DATE_ADD(NOW(), INTERVAL 3 DAY)"
+           AND a.appointment_date <= {$windowExpr}"
     )->fetchAll();
 
     $now = time();
@@ -378,6 +646,18 @@ function formatVisitRow(array $row): array
 
 try {
     $pdo = require __DIR__ . '/db.php';
+    ensureDatabaseReady($pdo);
+
+    session_set_save_handler(new ClinicPdoSessionHandler($pdo), true);
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
     if ($method === 'GET' && ($_GET['action'] ?? '') === 'auth-status') {
@@ -517,12 +797,18 @@ try {
         $visits = array_map('formatVisitRow', $visitRows);
 
         $apptRows = $pdo->query(
-            'SELECT a.id, a.patient_id, p.name AS patient_name, p.email AS patient_email,
+            "SELECT a.id, a.patient_id, p.name AS patient_name, p.email AS patient_email,
                     a.visit_id, a.appointment_type, a.appointment_date, a.reason,
                     a.attending_staff, a.status, a.notes
              FROM appointments a JOIN patients p ON p.id = a.patient_id
-             ORDER BY FIELD(a.status, "pending", "confirmed", "completed", "cancelled"),
-                      a.appointment_date ASC, a.id DESC'
+             ORDER BY CASE a.status
+                        WHEN 'pending' THEN 1
+                        WHEN 'confirmed' THEN 2
+                        WHEN 'completed' THEN 3
+                        WHEN 'cancelled' THEN 4
+                        ELSE 5
+                      END,
+                      a.appointment_date ASC, a.id DESC"
         )->fetchAll();
         $appointments = array_map('formatAppointmentRow', $apptRows);
 
@@ -542,11 +828,16 @@ try {
         $users = [];
         if ($user['role'] === 'admin') {
             $userRows = $pdo->query(
-                'SELECT u.id, u.username, u.full_name, u.email, u.role, u.patient_id,
+                "SELECT u.id, u.username, u.full_name, u.email, u.role, u.patient_id,
                         p.name AS patient_name, u.status, u.last_login, u.created_at
                  FROM users u
                  LEFT JOIN patients p ON p.id = u.patient_id
-                 ORDER BY FIELD(u.role, "admin", "staff", "patient"), u.username ASC'
+                 ORDER BY CASE u.role
+                            WHEN 'admin' THEN 1
+                            WHEN 'staff' THEN 2
+                            WHEN 'patient' THEN 3
+                            ELSE 4
+                          END, u.username ASC"
             )->fetchAll();
             $users = array_map(static function (array $row): array {
                 return [
@@ -612,7 +903,12 @@ try {
                 sendJson(['error' => 'Please enter a valid email address.'], 422);
             }
 
-            $lockAcquired = (int)$pdo->query("SELECT GET_LOCK('clinic_admin_setup', 5)")->fetchColumn() === 1;
+            if (isPg($pdo)) {
+                $pdo->query('SELECT pg_advisory_lock(8421001)');
+                $lockAcquired = true;
+            } else {
+                $lockAcquired = (int)$pdo->query("SELECT GET_LOCK('clinic_admin_setup', 5)")->fetchColumn() === 1;
+            }
             if (!$lockAcquired) {
                 sendJson(['error' => 'Admin setup is busy. Please try again.'], 503);
             }
@@ -643,19 +939,23 @@ try {
                     $setupError = 'An admin account already exists. Refresh the page and sign in instead.';
                 }
             } else {
-                $statement = $pdo->prepare(
+                $newUserId = insertAndGetId(
+                    $pdo,
                     "INSERT INTO users (username, full_name, email, password_hash, role, status, last_login)
-                     VALUES (:username, :full_name, :email, :password_hash, 'admin', 'active', NOW())"
+                     VALUES (:username, :full_name, :email, :password_hash, 'admin', 'active', NOW())",
+                    [
+                        'username' => $username,
+                        'full_name' => $fullName,
+                        'email' => $email,
+                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    ]
                 );
-                $statement->execute([
-                    'username' => $username,
-                    'full_name' => $fullName,
-                    'email' => $email,
-                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                ]);
-                $newUserId = (int)$pdo->lastInsertId();
             }
-            $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+            if (isPg($pdo)) {
+                $pdo->query('SELECT pg_advisory_unlock(8421001)');
+            } else {
+                $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+            }
 
             if ($existingLogin !== null) {
                 session_regenerate_id(true);
@@ -759,18 +1059,18 @@ try {
                 sendJson(['error' => 'That username or Student ID already has an account. Try signing in instead.'], 409);
             }
 
-            $insert = $pdo->prepare(
+            $newUserId = insertAndGetId(
+                $pdo,
                 "INSERT INTO users (username, full_name, email, password_hash, role, patient_id, status, last_login)
-                 VALUES (:username, :full_name, :email, :password_hash, 'patient', :patient_id, 'active', NOW())"
+                 VALUES (:username, :full_name, :email, :password_hash, 'patient', :patient_id, 'active', NOW())",
+                [
+                    'username' => $username,
+                    'full_name' => $patient['name'],
+                    'email' => $patient['email'],
+                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    'patient_id' => $patient['id'],
+                ]
             );
-            $insert->execute([
-                'username' => $username,
-                'full_name' => $patient['name'],
-                'email' => $patient['email'],
-                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                'patient_id' => $patient['id'],
-            ]);
-            $newUserId = (int)$pdo->lastInsertId();
 
             // Attach any existing notifications for this patient to the new user account
             $pdo->prepare(
@@ -830,7 +1130,7 @@ try {
                     'path' => '/',
                     'secure' => $isHttps,
                     'httponly' => true,
-                    'samesite' => 'Strict',
+                    'samesite' => 'Lax',
                 ]);
             }
             session_destroy();
@@ -976,24 +1276,24 @@ try {
                 }
             }
 
-            $stmt = $pdo->prepare(
+            $appointmentId = insertAndGetId(
+                $pdo,
                 'INSERT INTO appointments
                  (patient_id, visit_id, appointment_type, appointment_date, reason, attending_staff, status, notes, created_by)
                  VALUES (:patient_id, :visit_id, :appointment_type, :appointment_date, :reason,
-                         :attending_staff, :status, :notes, :created_by)'
+                         :attending_staff, :status, :notes, :created_by)',
+                [
+                    'patient_id' => $patientId,
+                    'visit_id' => $visitId,
+                    'appointment_type' => $apptType,
+                    'appointment_date' => $apptDate,
+                    'reason' => $reason,
+                    'attending_staff' => $attendingStaff,
+                    'status' => $status,
+                    'notes' => $notes,
+                    'created_by' => $currentUser['id'],
+                ]
             );
-            $stmt->execute([
-                'patient_id' => $patientId,
-                'visit_id' => $visitId,
-                'appointment_type' => $apptType,
-                'appointment_date' => $apptDate,
-                'reason' => $reason,
-                'attending_staff' => $attendingStaff,
-                'status' => $status,
-                'notes' => $notes,
-                'created_by' => $currentUser['id'],
-            ]);
-            $appointmentId = (int)$pdo->lastInsertId();
             $formattedDate = date('M j, Y \a\t g:i A', strtotime($apptDate));
 
             if ($visitId !== null && $apptType === 'followup') {
@@ -1240,32 +1540,33 @@ try {
                 $patientId = null;
             }
 
-            $dupStmt = $pdo->prepare(
-                'SELECT id FROM users WHERE username = :username OR (:patient_id IS NOT NULL AND patient_id = :patient_id2) LIMIT 1'
-            );
-            $dupStmt->execute([
-                'username' => $username,
-                'patient_id' => $patientId,
-                'patient_id2' => $patientId,
-            ]);
+            if ($patientId !== null) {
+                $dupStmt = $pdo->prepare(
+                    'SELECT id FROM users WHERE username = :username OR patient_id = :patient_id LIMIT 1'
+                );
+                $dupStmt->execute(['username' => $username, 'patient_id' => $patientId]);
+            } else {
+                $dupStmt = $pdo->prepare('SELECT id FROM users WHERE username = :username LIMIT 1');
+                $dupStmt->execute(['username' => $username]);
+            }
             if ($dupStmt->fetch()) {
                 sendJson(['error' => 'That username or linked patient already has an account.'], 409);
             }
 
-            $stmt = $pdo->prepare(
+            $newId = insertAndGetId(
+                $pdo,
                 'INSERT INTO users (username, full_name, email, password_hash, role, patient_id, status)
-                 VALUES (:username, :full_name, :email, :password_hash, :role, :patient_id, :status)'
+                 VALUES (:username, :full_name, :email, :password_hash, :role, :patient_id, :status)',
+                [
+                    'username' => $username,
+                    'full_name' => $fullName !== '' ? $fullName : $username,
+                    'email' => $email,
+                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    'role' => $role,
+                    'patient_id' => $patientId,
+                    'status' => $status,
+                ]
             );
-            $stmt->execute([
-                'username' => $username,
-                'full_name' => $fullName !== '' ? $fullName : $username,
-                'email' => $email,
-                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                'role' => $role,
-                'patient_id' => $patientId,
-                'status' => $status,
-            ]);
-            $newId = (int)$pdo->lastInsertId();
 
             if ($role === 'patient' && $patientId !== null) {
                 $pdo->prepare(
@@ -1540,14 +1841,15 @@ try {
         if ($action !== 'create') {
             sendJson(['error' => 'Unknown inventory action.'], 422);
         }
-        $statement = $pdo->prepare(
+        $inventoryId = insertAndGetId(
+            $pdo,
             'INSERT INTO inventory
              (name, supplier, category, quantity, unit, minimum_stock, unit_cost, expiry_date, location, description)
              VALUES (:name, :supplier, :category, :quantity, :unit, :minimum_stock,
-                     :unit_cost, :expiry_date, :location, :description)'
+                     :unit_cost, :expiry_date, :location, :description)',
+            $itemData
         );
-        $statement->execute($itemData);
-        sendJson(['id' => (int)$pdo->lastInsertId()], 201);
+        sendJson(['id' => $inventoryId], 201);
     }
 
     if ($type === 'visit') {
@@ -1641,49 +1943,49 @@ try {
             $attendingStaff = readText($input, 'attendingStaff');
             $diagnosis = readText($input, 'dx', 'Not recorded') ?: 'Not recorded';
 
-            $statement = $pdo->prepare(
+            $visitId = insertAndGetId(
+                $pdo,
                 'INSERT INTO visits
                  (patient_id, complaint, severity, diagnosis, status, attending_staff, temperature,
                   blood_pressure, pulse, respiratory_rate, weight, treatment, medications, notes)
                  VALUES (:patient_id, :complaint, :severity, :diagnosis, :status, :attending_staff,
                          :temperature, :blood_pressure, :pulse, :respiratory_rate, :weight,
-                         :treatment, :medications, :notes)'
+                         :treatment, :medications, :notes)',
+                [
+                    'patient_id' => $patientId,
+                    'complaint' => $complaint,
+                    'severity' => $severity,
+                    'diagnosis' => $diagnosis,
+                    'status' => $status,
+                    'attending_staff' => $attendingStaff,
+                    'temperature' => optionalNumber($vitals, 'temperature'),
+                    'blood_pressure' => readText($vitals, 'bloodPressure'),
+                    'pulse' => optionalNumber($vitals, 'pulse'),
+                    'respiratory_rate' => optionalNumber($vitals, 'respiratoryRate'),
+                    'weight' => optionalNumber($vitals, 'weight'),
+                    'treatment' => readText($input, 'treatment'),
+                    'medications' => implode(', ', $medicationSummary),
+                    'notes' => readText($input, 'notes'),
+                ]
             );
-            $statement->execute([
-                'patient_id' => $patientId,
-                'complaint' => $complaint,
-                'severity' => $severity,
-                'diagnosis' => $diagnosis,
-                'status' => $status,
-                'attending_staff' => $attendingStaff,
-                'temperature' => optionalNumber($vitals, 'temperature'),
-                'blood_pressure' => readText($vitals, 'bloodPressure'),
-                'pulse' => optionalNumber($vitals, 'pulse'),
-                'respiratory_rate' => optionalNumber($vitals, 'respiratoryRate'),
-                'weight' => optionalNumber($vitals, 'weight'),
-                'treatment' => readText($input, 'treatment'),
-                'medications' => implode(', ', $medicationSummary),
-                'notes' => readText($input, 'notes'),
-            ]);
-            $visitId = (int)$pdo->lastInsertId();
 
             $appointmentId = null;
             if ($followupDate !== null) {
-                $apptStmt = $pdo->prepare(
+                $appointmentId = insertAndGetId(
+                    $pdo,
                     "INSERT INTO appointments
                      (patient_id, visit_id, appointment_type, appointment_date, reason, attending_staff, status, notes, created_by)
-                     VALUES (:patient_id, :visit_id, 'followup', :appointment_date, :reason, :attending_staff, 'confirmed', :notes, :created_by)"
+                     VALUES (:patient_id, :visit_id, 'followup', :appointment_date, :reason, :attending_staff, 'confirmed', :notes, :created_by)",
+                    [
+                        'patient_id' => $patientId,
+                        'visit_id' => $visitId,
+                        'appointment_date' => $followupDate,
+                        'reason' => "Follow-up check-up: {$complaint}",
+                        'attending_staff' => $attendingStaff,
+                        'notes' => readText($input, 'followupNotes') ?: "Follow-up for diagnosis: {$diagnosis}",
+                        'created_by' => $staffUser['id'],
+                    ]
                 );
-                $apptStmt->execute([
-                    'patient_id' => $patientId,
-                    'visit_id' => $visitId,
-                    'appointment_date' => $followupDate,
-                    'reason' => "Follow-up check-up: {$complaint}",
-                    'attending_staff' => $attendingStaff,
-                    'notes' => readText($input, 'followupNotes') ?: "Follow-up for diagnosis: {$diagnosis}",
-                    'created_by' => $staffUser['id'],
-                ]);
-                $appointmentId = (int)$pdo->lastInsertId();
                 $formattedDate = date('M j, Y \a\t g:i A', strtotime($followupDate));
 
                 createNotification($pdo, [
@@ -1712,6 +2014,9 @@ try {
     }
 
     sendJson(['error' => 'Unknown record type.'], 422);
+} catch (RuntimeException $error) {
+    error_log($error->getMessage());
+    sendJson(['error' => $error->getMessage()], 503);
 } catch (Throwable $error) {
     error_log($error->getMessage());
     sendJson(['error' => 'The database request could not be completed.'], 500);
