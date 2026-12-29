@@ -68,9 +68,16 @@ if ($connectionUrl !== '') {
     parse_str($parts['query'] ?? '', $queryParams);
 
     if ($scheme === 'postgres' || $scheme === 'postgresql') {
-        $port = $parts['port'] ?? 5432;
+        $port = (int)($parts['port'] ?? 5432);
         $isLocal = in_array($host, ['127.0.0.1', 'localhost', '::1'], true);
         $sslmode = $queryParams['sslmode'] ?? ($isLocal ? 'prefer' : 'require');
+        $isPooler = $port === 6543
+            || !empty($queryParams['pgbouncer'])
+            || str_contains(strtolower($host), 'pooler.supabase.com');
+        if ($isPooler) {
+            // PgBouncer / Supavisor transaction mode does not support server-side prepared statements
+            $options[PDO::ATTR_EMULATE_PREPARES] = true;
+        }
         $dsn = "pgsql:host={$host};port={$port};dbname={$dbname};sslmode={$sslmode}";
         return new PDO($dsn, $username, $password, $options);
     }
@@ -92,12 +99,15 @@ if ($connectionUrl !== '') {
 }
 
 if ($pgHost !== '') {
-    $port = $firstEnv(['POSTGRES_PORT', 'PGPORT']) ?: '5432';
+    $port = (int)($firstEnv(['POSTGRES_PORT', 'PGPORT']) ?: '5432');
     $database = $firstEnv(['POSTGRES_DATABASE', 'PGDATABASE']) ?: 'postgres';
     $username = $firstEnv(['POSTGRES_USER', 'PGUSER']) ?: 'postgres';
     $password = $firstEnv(['POSTGRES_PASSWORD', 'PGPASSWORD']);
     $isLocal = in_array($pgHost, ['127.0.0.1', 'localhost', '::1'], true);
     $sslmode = $isLocal ? 'prefer' : 'require';
+    if ($port === 6543 || str_contains(strtolower($pgHost), 'pooler.supabase.com')) {
+        $options[PDO::ATTR_EMULATE_PREPARES] = true;
+    }
     $dsn = "pgsql:host={$pgHost};port={$port};dbname={$database};sslmode={$sslmode}";
     return new PDO($dsn, $username, $password, $options);
 }

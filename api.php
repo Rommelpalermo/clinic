@@ -215,6 +215,14 @@ function ensureDatabaseReady(PDO $pdo): void
               last_activity INTEGER NOT NULL
             );
 
+            ALTER TABLE patients ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE inventory ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE visits ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE appointments ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+
             INSERT INTO patients (id, name, first_name, last_name, email, course, year_level, blood_type) VALUES
               ('20-0190', 'Gladezel Aubrey Anulat', 'Gladezel Aubrey', 'Anulat', 'gladezel.anulat@trimex.edu.ph', 'Btte-FSM', '1st Year', 'Unknown'),
               ('TCI-2024-0003', 'Angela Reyes', 'Angela', 'Reyes', 'angela.reyes@trimex.edu.ph', 'BS Computer Science', '1st Year', 'B+'),
@@ -903,8 +911,13 @@ try {
                 sendJson(['error' => 'Please enter a valid email address.'], 422);
             }
 
+            $setupError = null;
+            $newUserId = 0;
+            $existingLogin = null;
+
             if (isPg($pdo)) {
-                $pdo->query('SELECT pg_advisory_lock(8421001)');
+                $pdo->beginTransaction();
+                $pdo->query('SELECT pg_advisory_xact_lock(8421001)');
                 $lockAcquired = true;
             } else {
                 $lockAcquired = (int)$pdo->query("SELECT GET_LOCK('clinic_admin_setup', 5)")->fetchColumn() === 1;
@@ -913,48 +926,55 @@ try {
                 sendJson(['error' => 'Admin setup is busy. Please try again.'], 503);
             }
 
-            $setupError = null;
-            $newUserId = 0;
-            $existingLogin = null;
-            if ((int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() > 0) {
-                $existingStmt = $pdo->prepare(
-                    'SELECT id, username, full_name, email, password_hash, role, patient_id, status
-                     FROM users WHERE username = :username LIMIT 1'
-                );
-                $existingStmt->execute(['username' => $username]);
-                $existingAccount = $existingStmt->fetch();
-                if ($existingAccount && $existingAccount['status'] === 'active'
-                    && password_verify($password, $existingAccount['password_hash'])) {
-                    $pdo->prepare('UPDATE users SET last_login = NOW() WHERE id = :id')
-                        ->execute(['id' => (int)$existingAccount['id']]);
-                    $existingLogin = [
-                        'id' => (int)$existingAccount['id'],
-                        'username' => $existingAccount['username'],
-                        'fullName' => $existingAccount['full_name'] !== '' ? $existingAccount['full_name'] : $existingAccount['username'],
-                        'email' => $existingAccount['email'],
-                        'role' => $existingAccount['role'],
-                        'patientId' => $existingAccount['patient_id'],
-                    ];
+            try {
+                if ((int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() > 0) {
+                    $existingStmt = $pdo->prepare(
+                        'SELECT id, username, full_name, email, password_hash, role, patient_id, status
+                         FROM users WHERE username = :username LIMIT 1'
+                    );
+                    $existingStmt->execute(['username' => $username]);
+                    $existingAccount = $existingStmt->fetch();
+                    if ($existingAccount && $existingAccount['status'] === 'active'
+                        && password_verify($password, $existingAccount['password_hash'])) {
+                        $pdo->prepare('UPDATE users SET last_login = NOW() WHERE id = :id')
+                            ->execute(['id' => (int)$existingAccount['id']]);
+                        $existingLogin = [
+                            'id' => (int)$existingAccount['id'],
+                            'username' => $existingAccount['username'],
+                            'fullName' => $existingAccount['full_name'] !== '' ? $existingAccount['full_name'] : $existingAccount['username'],
+                            'email' => $existingAccount['email'],
+                            'role' => $existingAccount['role'],
+                            'patientId' => $existingAccount['patient_id'],
+                        ];
+                    } else {
+                        $setupError = 'An admin account already exists. Refresh the page and sign in instead.';
+                    }
                 } else {
-                    $setupError = 'An admin account already exists. Refresh the page and sign in instead.';
+                    $newUserId = insertAndGetId(
+                        $pdo,
+                        "INSERT INTO users (username, full_name, email, password_hash, role, status, last_login)
+                         VALUES (:username, :full_name, :email, :password_hash, 'admin', 'active', NOW())",
+                        [
+                            'username' => $username,
+                            'full_name' => $fullName,
+                            'email' => $email,
+                            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                        ]
+                    );
                 }
-            } else {
-                $newUserId = insertAndGetId(
-                    $pdo,
-                    "INSERT INTO users (username, full_name, email, password_hash, role, status, last_login)
-                     VALUES (:username, :full_name, :email, :password_hash, 'admin', 'active', NOW())",
-                    [
-                        'username' => $username,
-                        'full_name' => $fullName,
-                        'email' => $email,
-                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                    ]
-                );
-            }
-            if (isPg($pdo)) {
-                $pdo->query('SELECT pg_advisory_unlock(8421001)');
-            } else {
-                $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+
+                if (isPg($pdo)) {
+                    $pdo->commit();
+                } else {
+                    $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+                }
+            } catch (Throwable $setupThrowable) {
+                if (isPg($pdo) && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                } elseif (!isPg($pdo)) {
+                    $pdo->query("SELECT RELEASE_LOCK('clinic_admin_setup')");
+                }
+                throw $setupThrowable;
             }
 
             if ($existingLogin !== null) {
